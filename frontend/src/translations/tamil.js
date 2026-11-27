@@ -986,6 +986,18 @@ const tamil = {
   "Crop variety not found.": "சிறுதானிய வகை கிடைக்கவில்லை.",
   "Example: Foxtail Millet": "உதாரணம்: தினை",
   "Could not confirm the result. Check the variety list before retrying.": "முடிவை உறுதிப்படுத்த முடியவில்லை. மீண்டும் முயற்சிக்கும் முன் வகைகளின் பட்டியலைச் சரிபாருங்கள்.",
+    "Commission allocation": "கமிஷன் ஒதுக்கீடு",
+  "Commission rate": "கமிஷன் சதவீதம்",
+  "Platform commission": "தளத்தின் கமிஷன்",
+  "Farmer net allocation": "விவசாயிக்கான நிகர ஒதுக்கீடு",
+  "Allocation only. This does not confirm a farmer payout.":
+    "இது தொகை ஒதுக்கீடு மட்டுமே. விவசாயிக்குப் பணம் வழங்கப்பட்டதை இது உறுதிப்படுத்தாது.",
+  "Commission will be recorded when this order is completed.":
+    "இந்த ஆர்டர் நிறைவு செய்யப்பட்டதும் கமிஷன் பதிவு செய்யப்படும்.",
+  "No commission is allocated to this cancelled order.":
+    "ரத்து செய்யப்பட்ட இந்த ஆர்டருக்கு கமிஷன் ஒதுக்கப்படவில்லை.",
+  "Commission not recorded for this order.":
+    "இந்த ஆர்டருக்குக் கமிஷன் பதிவு செய்யப்படவில்லை.",
 };
 
 export default tamil;

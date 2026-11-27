@@ -51,26 +51,15 @@ Address = Annotated[
 
 
 class OrderLineCreate(BaseModel):
-    model_config = ConfigDict(
-        extra="forbid",
-    )
+    model_config = ConfigDict(extra="forbid")
 
-    stock_id: Annotated[
-        int,
-        Field(
-            gt=0,
-            strict=True,
-        ),
-    ]
-
+    stock_id: Annotated[int, Field(gt=0, strict=True)]
     quantity_kg: Amount
     expected_unit_price: Amount
 
 
 class OrderCreate(BaseModel):
-    model_config = ConfigDict(
-        extra="forbid",
-    )
+    model_config = ConfigDict(extra="forbid")
 
     request_key: UUID
     recipient_name: Name
@@ -84,10 +73,7 @@ class OrderCreate(BaseModel):
 
     @model_validator(mode="after")
     def unique_stocks(self):
-        ids = [
-            item.stock_id
-            for item in self.items
-        ]
+        ids = [item.stock_id for item in self.items]
 
         if len(ids) != len(set(ids)):
             raise ValueError(
@@ -98,23 +84,18 @@ class OrderCreate(BaseModel):
 
 
 class OrderItemResponse(BaseModel):
-    model_config = ConfigDict(
-        from_attributes=True,
-    )
+    model_config = ConfigDict(from_attributes=True)
 
     id: int
     stock_id: int
     variety_name: str
-
     quantity_kg: Decimal
     unit_price: Decimal
     line_total: Decimal
 
 
 class OrderResponse(BaseModel):
-    model_config = ConfigDict(
-        from_attributes=True,
-    )
+    model_config = ConfigDict(from_attributes=True)
 
     id: int
     buyer_id: int
@@ -128,7 +109,6 @@ class OrderResponse(BaseModel):
     recipient_name: str
     phone: str
     delivery_address: str
-
     total_amount: Decimal
 
     created_at: datetime
@@ -138,9 +118,7 @@ class OrderResponse(BaseModel):
 
 
 class OrderStatusUpdate(BaseModel):
-    model_config = ConfigDict(
-        extra="forbid",
-    )
+    model_config = ConfigDict(extra="forbid")
 
     status: Literal[
         "completed",

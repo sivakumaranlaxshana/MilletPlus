@@ -16,10 +16,9 @@ function HealthResult({ row, t, lang }) {
   const date = new Date(row.created_at);
   const checkedAt = Number.isNaN(date.getTime())
     ? ""
-    : date.toLocaleString(
-        lang === "ta" ? "ta-LK" : "en-GB",
-        { timeZone: "Asia/Colombo" },
-      );
+    : date.toLocaleString(lang === "ta" ? "ta-LK" : "en-GB", {
+        timeZone: "Asia/Colombo",
+      });
 
   return (
     <article className="panel space-top">
@@ -32,14 +31,10 @@ function HealthResult({ row, t, lang }) {
       <p style={{ whiteSpace: "pre-wrap" }}>{row.symptoms}</p>
 
       <h4>{t("Observed signs")}</h4>
-      <p style={{ whiteSpace: "pre-wrap" }}>
-        {row.observed_signs}
-      </p>
+      <p style={{ whiteSpace: "pre-wrap" }}>{row.observed_signs}</p>
 
       <h4>{t("Possible problem")}</h4>
-      <p style={{ whiteSpace: "pre-wrap" }}>
-        {row.possible_problem}
-      </p>
+      <p style={{ whiteSpace: "pre-wrap" }}>{row.possible_problem}</p>
 
       <h4>{t("Basic care steps")}</h4>
       <ul>
@@ -142,8 +137,7 @@ export function HealthCheckForCrop({ cropId, lang = "en" }) {
       return;
     }
 
-    const hasImage =
-      image instanceof File && image.name !== "";
+    const hasImage = image instanceof File && image.name !== "";
 
     if (
       hasImage &&
@@ -165,7 +159,7 @@ export function HealthCheckForCrop({ cropId, lang = "en" }) {
 
     form.set("crop_cycle_id", String(cropId));
     form.set("symptoms", symptoms);
-    form.set("language", lang === "ta" ? "ta" : "en");
+    form.set("language", "ta");
 
     const controller = new AbortController();
     pending.current = controller;
@@ -318,12 +312,7 @@ export function HealthCheckForCrop({ cropId, lang = "en" }) {
           )}
 
         {history.rows.slice(0, PAGE_SIZE).map((row) => (
-          <HealthResult
-            key={row.id}
-            row={row}
-            t={t}
-            lang={lang}
-          />
+          <HealthResult key={row.id} row={row} t={t} lang={lang} />
         ))}
 
         {(offset > 0 || history.rows.length > PAGE_SIZE) && (

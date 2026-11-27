@@ -12,11 +12,7 @@ from sqlalchemy import (
     UniqueConstraint,
     func,
 )
-from sqlalchemy.orm import (
-    Mapped,
-    mapped_column,
-    relationship,
-)
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database import Base
 
@@ -40,25 +36,15 @@ class Order(Base):
         ),
     )
 
-    id: Mapped[int] = mapped_column(
-        primary_key=True,
-    )
+    id: Mapped[int] = mapped_column(primary_key=True)
 
     buyer_id: Mapped[int] = mapped_column(
-        ForeignKey(
-            "users.id",
-            ondelete="RESTRICT",
-        ),
+        ForeignKey("users.id", ondelete="RESTRICT"),
         index=True,
     )
 
-    request_key: Mapped[str] = mapped_column(
-        String(36),
-    )
-
-    request_hash: Mapped[str] = mapped_column(
-        String(64),
-    )
+    request_key: Mapped[str] = mapped_column(String(36))
+    request_hash: Mapped[str] = mapped_column(String(64))
 
     status: Mapped[str] = mapped_column(
         String(20),
@@ -67,27 +53,16 @@ class Order(Base):
         index=True,
     )
 
-    recipient_name: Mapped[str] = mapped_column(
-        String(100),
-    )
-
-    phone: Mapped[str] = mapped_column(
-        String(30),
-    )
-
-    delivery_address: Mapped[str] = mapped_column(
-        String(500),
-    )
+    recipient_name: Mapped[str] = mapped_column(String(100))
+    phone: Mapped[str] = mapped_column(String(30))
+    delivery_address: Mapped[str] = mapped_column(String(500))
 
     total_amount: Mapped[Decimal] = mapped_column(
         Numeric(26, 2),
     )
 
     closed_by: Mapped[int | None] = mapped_column(
-        ForeignKey(
-            "users.id",
-            ondelete="RESTRICT",
-        ),
+        ForeignKey("users.id", ondelete="RESTRICT"),
         nullable=True,
     )
 
@@ -117,36 +92,24 @@ class OrderItem(Base):
             name="uq_order_items_stock",
         ),
         CheckConstraint(
-            "quantity_kg > 0 "
-            "AND unit_price > 0 "
-            "AND line_total > 0",
+            "quantity_kg > 0 AND unit_price > 0 AND line_total > 0",
             name="ck_order_items_positive",
         ),
     )
 
-    id: Mapped[int] = mapped_column(
-        primary_key=True,
-    )
+    id: Mapped[int] = mapped_column(primary_key=True)
 
     order_id: Mapped[int] = mapped_column(
-        ForeignKey(
-            "orders.id",
-            ondelete="RESTRICT",
-        ),
+        ForeignKey("orders.id", ondelete="RESTRICT"),
         index=True,
     )
 
     stock_id: Mapped[int] = mapped_column(
-        ForeignKey(
-            "harvest_stocks.id",
-            ondelete="RESTRICT",
-        ),
+        ForeignKey("harvest_stocks.id", ondelete="RESTRICT"),
         index=True,
     )
 
-    variety_name: Mapped[str] = mapped_column(
-        String(100),
-    )
+    variety_name: Mapped[str] = mapped_column(String(100))
 
     quantity_kg: Mapped[Decimal] = mapped_column(
         Numeric(12, 2),

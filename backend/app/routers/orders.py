@@ -36,20 +36,9 @@ from app.services.order_payments import (
 
 router = APIRouter(tags=["Orders"])
 
-DB = Annotated[
-    Session,
-    Depends(get_db),
-]
-
-Buyer = Annotated[
-    User,
-    Depends(require_roles("buyer")),
-]
-
-Admin = Annotated[
-    User,
-    Depends(require_roles("admin")),
-]
+DB = Annotated[Session, Depends(get_db)]
+Buyer = Annotated[User, Depends(require_roles("buyer"))]
+Admin = Annotated[User, Depends(require_roles("admin"))]
 
 
 def conflict(message):
@@ -112,15 +101,12 @@ def previous_order(db, buyer_id, key, digest):
 def lock_stocks(db, ids):
     result = {}
 
-    # Always lock stock rows in a consistent order.
-    for stock_id in sorted(ids):
+    for stock_id in sorted(set(ids)):
         stock = db.scalar(
             select(HarvestStock)
             .where(HarvestStock.id == stock_id)
             .with_for_update()
-            .execution_options(
-                populate_existing=True,
-            )
+            .execution_options(populate_existing=True)
         )
 
         if stock is None:
@@ -204,10 +190,7 @@ def place_order(
                     "and review your cart."
                 )
 
-            if (
-                stock.available_quantity
-                < line.quantity_kg
-            ):
+            if stock.available_quantity < line.quantity_kg:
                 conflict(
                     "Not enough available stock. "
                     "Refresh and reduce the quantity."
@@ -217,9 +200,7 @@ def place_order(
 
             line_total = (
                 price * line.quantity_kg
-            ).quantize(
-                Decimal("0.01")
-            )
+            ).quantize(Decimal("0.01"))
 
             total += line_total
 
@@ -243,7 +224,6 @@ def place_order(
         order.total_amount = total
 
         db.flush()
-
         result = response(order)
 
         db.commit()
@@ -279,14 +259,8 @@ def place_order(
 def my_orders(
     db: DB,
     user: Buyer,
-    offset: Annotated[
-        int,
-        Query(ge=0),
-    ] = 0,
-    limit: Annotated[
-        int,
-        Query(ge=1, le=100),
-    ] = 20,
+    offset: Annotated[int, Query(ge=0)] = 0,
+    limit: Annotated[int, Query(ge=1, le=100)] = 20,
 ):
     statement = (
         select(Order)
@@ -311,21 +285,11 @@ def admin_orders(
     db: DB,
     user: Admin,
     order_status: Annotated[
-        Literal[
-            "pending",
-            "completed",
-            "cancelled",
-        ] | None,
+        Literal["pending", "completed", "cancelled"] | None,
         Query(),
     ] = None,
-    offset: Annotated[
-        int,
-        Query(ge=0),
-    ] = 0,
-    limit: Annotated[
-        int,
-        Query(ge=1, le=100),
-    ] = 20,
+    offset: Annotated[int, Query(ge=0)] = 0,
+    limit: Annotated[int, Query(ge=1, le=100)] = 20,
 ):
     statement = (
         select(Order)
@@ -357,6 +321,9 @@ def close_order(
     target,
     buyer_only=False,
 ):
+    if target not in ("completed", "cancelled"):
+        conflict("Invalid order status.")
+
     try:
         statement = select(Order).where(
             Order.id == order_id
@@ -370,9 +337,7 @@ def close_order(
         order = db.scalar(
             statement
             .with_for_update()
-            .execution_options(
-                populate_existing=True,
-            )
+            .execution_options(populate_existing=True)
         )
 
         if order is None:
@@ -381,8 +346,6 @@ def close_order(
                 detail="Order not found.",
             )
 
-        # Repeated requests must not deduct
-        # or release the same stock twice.
         if order.status == target:
             return response(order)
 
@@ -392,7 +355,6 @@ def close_order(
                 "completed or cancelled."
             )
 
-        # Payment checks happen before stock changes.
         if target == "completed":
             require_paid_payment(db, order)
         else:
@@ -400,18 +362,14 @@ def close_order(
 
         stocks = lock_stocks(
             db,
-            [
-                item.stock_id
-                for item in order.items
-            ],
+            [item.stock_id for item in order.items],
         )
 
         for item in order.items:
             stock = stocks[item.stock_id]
 
             if (
-                stock.reserved_quantity
-                < item.quantity_kg
+                stock.reserved_quantity < item.quantity_kg
                 or stock.quantity_on_hand
                 < stock.reserved_quantity
             ):
@@ -444,12 +402,9 @@ def close_order(
 
         order.closed_at = datetime.now(
             timezone.utc
-        ).replace(
-            tzinfo=None
-        )
+        ).replace(tzinfo=None)
 
         db.flush()
-
         result = response(order)
 
         db.commit()
