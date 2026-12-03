@@ -10,10 +10,18 @@ import {
   useNavigate,
 } from "react-router-dom";
 
+import { ProductQuality } from "../components/FarmOperations";
 import { apiRequest, dashboardPath } from "../api";
 import usePublicStocks from "../hooks/usePublicStocks";
 import { tamilText } from "../translations";
 import { useSharedLanguage } from "../translations/language";
+import {
+  PAYMENT_PLANS,
+  bookingFeePreview,
+  initialPurchaseMode,
+  migratePurchaseDrafts,
+  purchaseKeys,
+} from "../components/buyerPurchase.js";
 
 import BuyerOrderPayment, {
   BuyerPaymentReturn,
@@ -86,11 +94,12 @@ function formatOrderDate(value, lang) {
   if (!value) return "—";
 
   const text = String(value);
+  const dateOnly = /^\d{4}-\d{2}-\d{2}$/.test(text);
   const hasTimezone =
     /(?:Z|[+-]\d{2}:\d{2})$/i.test(text);
 
   const date = new Date(
-    hasTimezone ? text : `${text}Z`,
+    dateOnly ? `${text}T00:00:00+05:30` : hasTimezone ? text : `${text}Z`,
   );
 
   if (Number.isNaN(date.getTime())) return "—";
@@ -175,8 +184,13 @@ function BuyerWorkspace({ user }) {
 
   const stock = usePublicStocks({ enabled: true });
 
-  const cartKey = `millet_buyer_cart_v2_${user.id}`;
-  const pendingKey = `millet_buyer_order_v2_${user.id}`;
+  const [orderMode, setOrderMode] = useState(() => {
+    migratePurchaseDrafts(localStorage, user.id);
+    return initialPurchaseMode(localStorage, user.id);
+  });
+  const purchaseStorageKeys = purchaseKeys(user.id, orderMode);
+  const cartKey = purchaseStorageKeys.cart;
+  const pendingKey = purchaseStorageKeys.pending;
 
   const [cart, setCart] = useState(() => {
     const stored = readStorage(cartKey, []);
@@ -230,6 +244,7 @@ function BuyerWorkspace({ user }) {
         draft?.recipient_name || user.name || "",
       phone: draft?.phone || user.phone || "",
       delivery_address: draft?.delivery_address || "",
+      booking_date: draft?.booking_date || "",
     };
   });
 
@@ -275,7 +290,7 @@ function BuyerWorkspace({ user }) {
       });
 
     return () => controller.abort();
-  }, [page, offset, revision]);
+  }, [page, offset, revision, orderMode]);
 
   const records = Array.isArray(stock.records)
     ? stock.records
@@ -346,8 +361,10 @@ function BuyerWorkspace({ user }) {
 
   const visibleOrders = orders.filter(
     (order) =>
-      orderFilter === "all" ||
-      order.status === orderFilter,
+      (orderMode === "booking"
+        ? order.payment_plan === PAYMENT_PLANS.booking
+        : order.payment_plan !== PAYMENT_PLANS.booking) &&
+      (orderFilter === "all" || order.status === orderFilter),
   );
 
   const titles = {
@@ -379,6 +396,40 @@ function BuyerWorkspace({ user }) {
     go("orders");
   }
 
+  function changeOrderMode(nextMode) {
+    if (busy || nextMode === orderMode) return;
+    const keys = purchaseKeys(user.id, nextMode);
+    const nextPending = readStorage(keys.pending, null);
+    const nextCart = readStorage(keys.cart, []);
+    localStorage.setItem(keys.mode, nextMode);
+    setOrderMode(nextMode);
+    setPending(nextPending);
+    setCart(Array.isArray(nextCart) ? nextCart : []);
+    setContact({
+      recipient_name: nextPending?.recipient_name || user.name || "",
+      phone: nextPending?.phone || user.phone || "",
+      delivery_address: nextPending?.delivery_address || "",
+      booking_date: nextPending?.booking_date || "",
+    });
+    setSelected(null);
+    setSaved(null);
+    setError("");
+    setNotice("");
+    setPage(nextPending ? "review" : "shop");
+    setOffset(0);
+  }
+
+  function sriLankaToday() {
+    const parts = new Intl.DateTimeFormat("en-GB", {
+      timeZone: "Asia/Colombo",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).formatToParts(new Date());
+    const values = Object.fromEntries(parts.map(({ type, value }) => [type, value]));
+    return `${values.year}-${values.month}-${values.day}`;
+  }
+
   function saveCart(next) {
     try {
       localStorage.setItem(cartKey, JSON.stringify(next));
@@ -407,7 +458,7 @@ function BuyerWorkspace({ user }) {
     );
 
     const quantity =
-      (existing ? units(existing.quantity) : 0) + 100;
+      (existing ? units(existing.quantity) : 0) + units(row.pack_size_kg || "1");
 
     if (
       stock.loading ||
@@ -443,6 +494,7 @@ function BuyerWorkspace({ user }) {
       name: row.variety_name,
       quantity: (quantity / 100).toFixed(2),
       price: row.selling_price_per_kg,
+      pack_size_kg: row.pack_size_kg || null,
     });
 
     if (saveCart(next)) {
@@ -460,7 +512,7 @@ function BuyerWorkspace({ user }) {
     if (pending) return;
 
     const quantity =
-      units(item.quantity) + delta * 100;
+      units(item.quantity) + delta * units(item.pack_size_kg || "1");
 
     const row = records.find((record) =>
       sameId(record.id, item.id),
@@ -505,9 +557,17 @@ function BuyerWorkspace({ user }) {
       !pending &&
       (!contact.recipient_name.trim() ||
         !contact.phone.trim() ||
-        !contact.delivery_address.trim())
+        !contact.delivery_address.trim() ||
+        (orderMode === "booking" &&
+          (!contact.booking_date ||
+            contact.booking_date < sriLankaToday())))
     ) {
-      setError(t("Complete your contact details."));
+      setError(
+        orderMode === "booking" &&
+        (!contact.booking_date || contact.booking_date < sriLankaToday())
+          ? t("Choose today or a future booking date.")
+          : t("Complete your contact details."),
+      );
       return;
     }
 
@@ -524,9 +584,13 @@ function BuyerWorkspace({ user }) {
       if (!payload) {
         payload = {
           request_key: crypto.randomUUID(),
+          payment_plan: PAYMENT_PLANS[orderMode],
           recipient_name: contact.recipient_name.trim(),
           phone: contact.phone.trim(),
           delivery_address: contact.delivery_address.trim(),
+          ...(orderMode === "booking"
+            ? { booking_date: contact.booking_date }
+            : {}),
 
           items: cart.map((item) => ({
             stock_id: item.id,
@@ -693,6 +757,9 @@ function BuyerWorkspace({ user }) {
             {t("Ordered on")}:{" "}
             {formatOrderDate(order.created_at, lang)}
           </p>
+          {order.booking_date && (
+            <p>{t("Booking date")}: {formatOrderDate(order.booking_date, lang)}</p>
+          )}
         </div>
 
         <div className="bd-table-scroll">
@@ -794,6 +861,10 @@ function BuyerWorkspace({ user }) {
         <BuyerPaymentReturn lang={lang} />
 
         <div className="bd-actions">
+          <span className="bd-mode-label">{t("Order type")}:</span>
+          {button("Online Order", () => changeOrderMode("online"), orderMode === "online", orderMode !== "online")}
+          {button("Booking", () => changeOrderMode("booking"), orderMode === "booking", orderMode !== "booking")}
+
           {page !== "shop" &&
             button(
               "Back to shop",
@@ -891,6 +962,7 @@ function BuyerWorkspace({ user }) {
                     <CropPhoto name={row.variety_name} />
 
                     <h2>{row.variety_name}</h2>
+                    <ProductQuality stock={row} lang={lang} />
 
                     <strong>
                       {money(row.selling_price_per_kg)} / kg
@@ -1027,6 +1099,12 @@ function BuyerWorkspace({ user }) {
                   </article>
                 ))}
 
+                {orderMode === "booking" && <p className="bd-payment-note">
+                  {t("Separate booking fee (30%)")}: {money(bookingFeePreview(total))}<br />
+                  {t("Full grain price payable later")}: {money(total)}<br />
+                  <strong>{t("Total including booking fee")}: {money(total + bookingFeePreview(total))}</strong><br />
+                  {t("The booking fee is additional; it is not deducted from the grain price. Your grain price is fixed when the order is saved.")}
+                </p>}
                 <div className="bd-total">
                   <strong>{t("Product total")}</strong>
                   <strong>{money(total)}</strong>
@@ -1081,8 +1159,10 @@ function BuyerWorkspace({ user }) {
               onSubmit={(event) => {
                 event.preventDefault();
 
-                if (canContinue) {
+                if (canContinue && (orderMode !== "booking" || (contact.booking_date && contact.booking_date >= sriLankaToday()))) {
                   go("review");
+                } else if (orderMode === "booking") {
+                  setError(t("Choose today or a future booking date."));
                 }
               }}
             >
@@ -1134,6 +1214,20 @@ function BuyerWorkspace({ user }) {
                     }
                   />
                 </label>
+
+                {orderMode === "booking" && (
+                  <label className="bd-full">
+                    {t("Booking date")}
+                    <input
+                      type="date"
+                      required
+                      min={sriLankaToday()}
+                      value={contact.booking_date}
+                      onChange={(event) => setContact({ ...contact, booking_date: event.target.value })}
+                    />
+                    <small>{t("Choose today or a future booking date.")}</small>
+                  </label>
+                )}
               </fieldset>
 
               <div className="bd-total">
@@ -1198,11 +1292,21 @@ function BuyerWorkspace({ user }) {
                   </div>
                 ))}
 
+                {orderMode === "booking" && <p className="bd-payment-note">
+                  {t("Separate booking fee (30%)")}: {money(bookingFeePreview(total))}<br />
+                  {t("Full grain price payable later")}: {money(total)}<br />
+                  <strong>{t("Total including booking fee")}: {money(total + bookingFeePreview(total))}</strong><br />
+                  {t("The booking fee is additional; it is not deducted from the grain price. Your grain price is fixed when the order is saved.")}
+                </p>}
                 <div className="bd-total">
                   <strong>{t("Product total")}</strong>
                   <strong>{money(total)}</strong>
                 </div>
               </>
+            )}
+
+            {orderMode === "booking" && (
+              <p><strong>{t("Booking date")}:</strong> {formatOrderDate(pending?.booking_date || contact.booking_date, lang)}</p>
             )}
 
             <div className="bd-payment-note">
@@ -1246,6 +1350,7 @@ function BuyerWorkspace({ user }) {
             <h2>{t("Order received")}</h2>
 
             <p>{t("Your order has been saved.")}</p>
+            {saved.payment_plan === "booking_plus_full" && <p>{t("Booking is confirmed only after the booking fee is verified.")}</p>}
 
             {orderDetails(saved)}
 
@@ -1378,7 +1483,8 @@ function BuyerWorkspace({ user }) {
                             )}
                           </div>
 
-                          <p className="bd-order-date">
+                          <p>{t("Payment")}: {t(order.payment_state || "awaiting_full_payment")}</p>
+                    <p className="bd-order-date">
                             {t("Ordered on")}{" "}
                             {formatOrderDate(
                               order.created_at,

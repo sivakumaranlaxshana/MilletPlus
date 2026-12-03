@@ -1,10 +1,11 @@
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 
 from sqlalchemy import (
     CheckConstraint,
+    Date,
     DateTime,
     ForeignKey,
     Numeric,
@@ -56,10 +57,40 @@ class Order(Base):
     recipient_name: Mapped[str] = mapped_column(String(100))
     phone: Mapped[str] = mapped_column(String(30))
     delivery_address: Mapped[str] = mapped_column(String(500))
+    booking_date: Mapped[date | None] = mapped_column(Date, nullable=True)
 
     total_amount: Mapped[Decimal] = mapped_column(
         Numeric(26, 2),
     )
+
+    payment_plan: Mapped[str] = mapped_column(String(30), default="full", server_default="full")
+    booking_fee_amount: Mapped[Decimal] = mapped_column(Numeric(26, 2), default=Decimal("0"), server_default="0")
+
+    payments: Mapped[list["OrderPayment"]] = relationship("OrderPayment", order_by="OrderPayment.id")
+
+    @property
+    def payment_state(self):
+        from app.services.order_payments import verified_payment
+        rows = self.payments
+        if any(p.requires_review or p.status == "refunded" for p in rows):
+            return "requires_review"
+        required = ["booking_fee", "full_price"] if self.payment_plan == "booking_plus_full" else ["full_price"]
+        verified = []
+        for purpose in required:
+            paid = [p for p in rows if p.purpose == purpose and p.status == "paid"]
+            if len(paid) > 1 or (paid and not verified_payment(self, paid[0])):
+                return "requires_review"
+            if paid:
+                verified.append(purpose)
+        if len(verified) == len(required):
+            return "fully_paid"
+        if self.payment_plan == "booking_plus_full":
+            return "booking_confirmed" if "booking_fee" in verified else "awaiting_booking_fee"
+        return "awaiting_full_payment"
+
+    @property
+    def total_payable(self):
+        return self.total_amount + self.booking_fee_amount
 
     closed_by: Mapped[int | None] = mapped_column(
         ForeignKey("users.id", ondelete="RESTRICT"),
@@ -122,6 +153,9 @@ class OrderItem(Base):
     line_total: Mapped[Decimal] = mapped_column(
         Numeric(26, 2),
     )
+
+    packing_details: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    pack_size_kg: Mapped[Decimal | None] = mapped_column(Numeric(12, 2), nullable=True)
 
     order: Mapped[Order] = relationship(
         back_populates="items",

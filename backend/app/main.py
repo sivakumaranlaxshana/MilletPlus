@@ -1,4 +1,5 @@
 from contextlib import asynccontextmanager
+import asyncio
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -14,11 +15,13 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
 
 from app.database import engine
+from app.services.booking_notifications import booking_notification_loop
 
 
 # Database models
 
 from app.models.user import User
+from app.models.notification import Notification
 from app.models.farm import Farm
 from app.models.crop_variety import CropVariety
 from app.models.crop_cycle import CropCycle
@@ -173,15 +176,24 @@ from app.routers.admin_user_editor import (
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    notification_task = None
     try:
         with engine.connect() as connection:
             connection.execute(text("SELECT 1"))
 
         print("MySQL connection successful.")
 
+        notification_task = asyncio.create_task(booking_notification_loop(engine))
+
         yield
 
     finally:
+        if notification_task is not None:
+            notification_task.cancel()
+            try:
+                await notification_task
+            except asyncio.CancelledError:
+                pass
         engine.dispose()
 
 
@@ -207,6 +219,11 @@ app.add_middleware(
 
 
 # Register API routers
+
+from app.routers.notifications import router as notifications_router
+from app.routers.farm_operations import router as farm_operations_router
+app.include_router(notifications_router)
+app.include_router(farm_operations_router)
 
 app.include_router(auth_router)
 app.include_router(password_reset_router)

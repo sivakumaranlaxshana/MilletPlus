@@ -2,7 +2,7 @@ import hashlib
 import json
 
 from datetime import datetime, timezone
-from decimal import Decimal
+from decimal import Decimal, ROUND_HALF_UP
 from typing import Annotated, Literal
 
 from fastapi import (
@@ -48,6 +48,14 @@ def conflict(message):
     )
 
 
+@router.get("/orders/{order_id}", response_model=OrderResponse)
+def get_owned_order(order_id: int, db: DB, user: Buyer):
+    order = db.scalar(select(Order).where(Order.id == order_id, Order.buyer_id == user.id))
+    if order is None:
+        raise HTTPException(404, "Order not found.")
+    return response(order)
+
+
 def response(order):
     return OrderResponse.model_validate(order)
 
@@ -69,6 +77,11 @@ def fingerprint(data):
             )
         ],
     }
+
+    if data.payment_plan != "full":
+        payload["payment_plan"] = data.payment_plan
+    if data.booking_date is not None:
+        payload["booking_date"] = data.booking_date.isoformat()
 
     encoded = json.dumps(
         payload,
@@ -144,6 +157,12 @@ def place_order(
         if previous is not None:
             return response(previous)
 
+        if data.payment_plan == "booking_plus_full" and data.booking_date is None:
+            raise HTTPException(
+                status_code=422,
+                detail="Choose a booking date before saving a new booking.",
+            )
+
         order = Order(
             buyer_id=user.id,
             request_key=key,
@@ -151,7 +170,10 @@ def place_order(
             recipient_name=data.recipient_name,
             phone=data.phone,
             delivery_address=data.delivery_address,
+            booking_date=data.booking_date,
             total_amount=Decimal("0.01"),
+            payment_plan=data.payment_plan,
+            booking_fee_amount=Decimal("0.00"),
             status="pending",
         )
 
@@ -196,6 +218,9 @@ def place_order(
                     "Refresh and reduce the quantity."
                 )
 
+            pack_size = stock.harvest.pack_size_kg
+            if pack_size and line.quantity_kg % pack_size != 0:
+                conflict(f"Order this item in whole packs of {pack_size} kg.")
             price = stock.selling_price_per_kg
 
             line_total = (
@@ -209,6 +234,8 @@ def place_order(
             order.items.append(
                 OrderItem(
                     stock_id=stock.id,
+                    packing_details=stock.harvest.packing_details,
+                    pack_size_kg=stock.harvest.pack_size_kg,
                     variety_name=(
                         stock.harvest
                         .crop_cycle
@@ -222,6 +249,8 @@ def place_order(
             )
 
         order.total_amount = total
+        if order.payment_plan == "booking_plus_full":
+            order.booking_fee_amount = max(Decimal("0.01"), (total * Decimal("0.30")).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
 
         db.flush()
         result = response(order)
@@ -259,13 +288,19 @@ def place_order(
 def my_orders(
     db: DB,
     user: Buyer,
+    payment_plan: Annotated[Literal["full", "booking_plus_full"] | None, Query()] = None,
     offset: Annotated[int, Query(ge=0)] = 0,
     limit: Annotated[int, Query(ge=1, le=100)] = 20,
 ):
     statement = (
         select(Order)
         .where(Order.buyer_id == user.id)
-        .options(selectinload(Order.items))
+        .options(selectinload(Order.items), selectinload(Order.payments))
+    )
+    if payment_plan is not None:
+        statement = statement.where(Order.payment_plan == payment_plan)
+    statement = (
+        statement
         .order_by(Order.id.desc())
         .offset(offset)
         .limit(limit)
@@ -293,7 +328,7 @@ def admin_orders(
 ):
     statement = (
         select(Order)
-        .options(selectinload(Order.items))
+        .options(selectinload(Order.items), selectinload(Order.payments))
     )
 
     if order_status is not None:
