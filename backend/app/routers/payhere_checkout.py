@@ -28,6 +28,7 @@ from app.dependencies import require_roles
 
 from app.models.order import Order
 from app.models.order_payment import OrderPayment
+from app.services.order_payments import expected_payment_amount, next_payment_purpose
 from app.models.user import User
 
 from app.services.payhere_gateway import (
@@ -194,18 +195,15 @@ def create_checkout(
         if (
             payment.provider != "payhere"
             or payment.currency != "LKR"
-            or payment.amount != order.total_amount
+            or payment.amount != expected_payment_amount(order, payment.purpose)
         ):
             raise HTTPException(
                 409,
                 "Payment does not match the order.",
             )
 
-        if any(row.status == "paid" for row in rows):
-            raise HTTPException(
-                409,
-                "This order already has a paid payment.",
-            )
+        if payment.purpose != next_payment_purpose(order, rows):
+            raise HTTPException(409, "Pay the booking fee before the full grain price.")
 
         if (
             payment.requires_review
@@ -263,7 +261,7 @@ def create_checkout(
             "city": data.city,
             "country": "Sri Lanka",
             "order_id": reference,
-            "items": f"Millet Plus order #{order.id}",
+            "items": f"Millet Plus order #{order.id} - {payment.purpose}",
             "currency": payment.currency,
             "amount": format(payment.amount, ".2f"),
             "hash": checkout_hash(
@@ -421,7 +419,7 @@ def payment_notification(
             payment.provider != "payhere"
             or payment.currency != payhere_currency
             or payment.amount != amount
-            or order.total_amount != amount
+            or expected_payment_amount(order, payment.purpose) != amount
         ):
             raise HTTPException(
                 400,
@@ -435,6 +433,7 @@ def payment_notification(
             if (
                 row.id != payment.id
                 and row.status == "paid"
+                and row.purpose == payment.purpose
             )
         ]
 
@@ -446,6 +445,10 @@ def payment_notification(
             other_paid,
         )
 
+        if (status_code == "2" and payment.purpose == "full_price"
+                and order.payment_plan == "booking_plus_full"
+                and not any(row.purpose == "booking_fee" and row.status == "paid" and not row.requires_review for row in rows)):
+            payment.requires_review = True
         needs_review = payment.requires_review
         resulting_status = payment.status
         actual_order_id = order.id

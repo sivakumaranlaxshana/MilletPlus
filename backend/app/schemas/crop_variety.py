@@ -10,6 +10,20 @@ from pydantic import (
 )
 
 
+class GrowthStep(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    start_day: int = Field(ge=0, le=1500, strict=True)
+    label: str = Field(min_length=2, max_length=50)
+
+
+def validate_schedule(value):
+    if value is not None:
+        days = [step.start_day for step in value]
+        if not days or days[0] != 0 or days != sorted(set(days)):
+            raise ValueError("Start the schedule at day 0 and use increasing unique days.")
+    return value
+
+
 class CropVarietyCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -17,6 +31,10 @@ class CropVarietyCreate(BaseModel):
         min_length=2,
         max_length=100,
     )
+
+    growth_schedule: list[GrowthStep] | None = Field(default=None, min_length=1, max_length=20)
+
+    _validate_schedule = field_validator("growth_schedule")(validate_schedule)
 
     market_price_per_kg: Decimal | None = Field(
         default=None,
@@ -42,6 +60,10 @@ class CropVarietyUpdate(BaseModel):
         min_length=2,
         max_length=100,
     )
+
+    growth_schedule: list[GrowthStep] | None = Field(default=None, min_length=1, max_length=20)
+
+    _validate_schedule = field_validator("growth_schedule")(validate_schedule)
 
     market_price_per_kg: Decimal | None = Field(
         default=None,
@@ -81,4 +103,5 @@ class CropVarietyResponse(BaseModel):
     name: str
     market_price_per_kg: Decimal | None
     price_updated_at: datetime | None
+    growth_schedule: list[GrowthStep] | None = None
     

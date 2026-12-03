@@ -77,6 +77,7 @@ export async function fetchPublicStocks({
       seen.add(row.id);
 
       records.push({
+        ...row,
         id: row.id,
         variety_id: row.variety_id,
         variety_name: row.variety_name,

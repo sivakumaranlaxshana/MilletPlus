@@ -106,6 +106,7 @@ def apply_dates(
 def payment_data(payment):
     return {
         "payment_id": payment.id,
+        "purpose": getattr(payment, "purpose", "subscription"),
         "payment_method": payment.provider,
         "amount": payment.amount,
         "currency": payment.currency,

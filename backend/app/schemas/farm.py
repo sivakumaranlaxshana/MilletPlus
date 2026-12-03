@@ -1,6 +1,6 @@
 from datetime import datetime
 from decimal import Decimal
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import (
     BaseModel,
@@ -9,6 +9,8 @@ from pydantic import (
     field_validator,
     model_validator,
 )
+
+from app.schemas.land_area import AreaAmount, AreaUnit, normalize_area_input
 
 
 FarmName = Annotated[
@@ -26,15 +28,7 @@ Location = Annotated[
     Field(min_length=2, max_length=255),
 ]
 
-AreaAcres = Annotated[
-    Decimal,
-    Field(
-        gt=0,
-        max_digits=10,
-        decimal_places=2,
-        allow_inf_nan=False,
-    ),
-]
+AreaAcres = AreaAmount
 
 Latitude = Annotated[
     Decimal,
@@ -65,7 +59,15 @@ class FarmCreate(BaseModel):
     name: FarmName
     district: District
     location: Location
-    area_acres: AreaAcres
+    area_acres: AreaAcres | None = None
+    area_value: AreaAmount | None = None
+    area_unit: AreaUnit | None = None
+
+    land_type: Literal["upland", "paddy", "other"] | None = None
+    soil_type: str | None = Field(default=None, min_length=2, max_length=50)
+    water_source: str | None = Field(default=None, min_length=2, max_length=150)
+    irrigation_method: str | None = Field(default=None, min_length=2, max_length=50)
+    equipment: str | None = Field(default=None, min_length=2, max_length=500)
 
     latitude: Latitude | None = None
     longitude: Longitude | None = None
@@ -85,6 +87,7 @@ class FarmCreate(BaseModel):
 
     @model_validator(mode="after")
     def validate_coordinates(self):
+        normalize_area_input(self, required=True)
         if (
             (self.latitude is None)
             != (self.longitude is None)
@@ -104,6 +107,14 @@ class FarmUpdate(BaseModel):
     district: District | None = None
     location: Location | None = None
     area_acres: AreaAcres | None = None
+    area_value: AreaAmount | None = None
+    area_unit: AreaUnit | None = None
+
+    land_type: Literal["upland", "paddy", "other"] | None = None
+    soil_type: str | None = Field(default=None, min_length=2, max_length=50)
+    water_source: str | None = Field(default=None, min_length=2, max_length=150)
+    irrigation_method: str | None = Field(default=None, min_length=2, max_length=50)
+    equipment: str | None = Field(default=None, min_length=2, max_length=500)
 
     latitude: Latitude | None = None
     longitude: Longitude | None = None
@@ -135,6 +146,8 @@ class FarmUpdate(BaseModel):
             raise ValueError(
                 "Provide at least one field to update."
             )
+
+        normalize_area_input(self, update=True)
 
         coordinates = {"latitude", "longitude"}
 
@@ -168,6 +181,14 @@ class FarmResponse(BaseModel):
     district: str
     location: str
     area_acres: Decimal
+    area_value: Decimal | None = None
+    area_unit: AreaUnit | None = None
+
+    land_type: Literal["upland", "paddy", "other"] | None = None
+    soil_type: str | None = Field(default=None, min_length=2, max_length=50)
+    water_source: str | None = Field(default=None, min_length=2, max_length=150)
+    irrigation_method: str | None = Field(default=None, min_length=2, max_length=50)
+    equipment: str | None = Field(default=None, min_length=2, max_length=500)
 
     latitude: Decimal | None
     longitude: Decimal | None

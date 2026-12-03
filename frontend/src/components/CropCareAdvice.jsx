@@ -1,4 +1,9 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, {
+  useEffect,
+  useRef,
+  useState,
+} from "react";
+
 import { apiRequest } from "../api";
 import { tamilText } from "../translations";
 import { AdviceReminder } from "./CropReminders";
@@ -6,14 +11,29 @@ import { AdviceReminder } from "./CropReminders";
 const PAGE_SIZE = 10;
 
 const booleanChoice = (value) =>
-  value === "yes" ? true : value === "no" ? false : null;
+  value === "yes"
+    ? true
+    : value === "no"
+      ? false
+      : null;
+
+function canAddReminder(advice) {
+  return Boolean(
+    advice &&
+      !advice.is_demo &&
+      advice.id != null &&
+      advice.task &&
+      advice.suggested_date,
+  );
+}
 
 export function AdviceForCrop({
   cropId,
   lang = "en",
   onChanged,
 }) {
-  const t = (key) => (lang === "ta" ? tamilText(key) : key);
+  const t = (key) =>
+    lang === "ta" ? tamilText(key) : key;
 
   const [direct, setDirect] = useState("");
   const [result, setResult] = useState(null);
@@ -31,7 +51,9 @@ export function AdviceForCrop({
   const pending = useRef(null);
 
   useEffect(() => {
-    return () => pending.current?.abort();
+    return () => {
+      pending.current?.abort();
+    };
   }, []);
 
   useEffect(() => {
@@ -55,7 +77,9 @@ export function AdviceForCrop({
         if (controller.signal.aborted) return;
 
         if (!Array.isArray(rows)) {
-          throw new Error("Invalid advice history response.");
+          throw new Error(
+            "Invalid advice history response.",
+          );
         }
 
         setHistory({
@@ -74,7 +98,9 @@ export function AdviceForCrop({
         });
       });
 
-    return () => controller.abort();
+    return () => {
+      controller.abort();
+    };
   }, [cropId, offset, revision]);
 
   async function submit(event) {
@@ -83,7 +109,10 @@ export function AdviceForCrop({
     if (pending.current) return;
 
     const form = new FormData(event.currentTarget);
-    const question = String(form.get("question") ?? "").trim();
+
+    const question = String(
+      form.get("question") ?? "",
+    ).trim();
 
     if (question.length < 3) {
       setError(
@@ -102,25 +131,27 @@ export function AdviceForCrop({
     setResult(null);
 
     try {
-      const response = await apiRequest("/ai/crop-care", {
-        method: "POST",
-        signal: controller.signal,
-        body: JSON.stringify({
-          crop_cycle_id: Number(cropId),
-          question,
-          direct_sown: booleanChoice(direct),
-          used_pre_emergence_herbicide:
-            direct === "yes"
-              ? booleanChoice(form.get("herbicide"))
-              : null,
-        }),
-      });
+      const response = await apiRequest(
+        "/ai/crop-care",
+        {
+          method: "POST",
+          signal: controller.signal,
+          body: JSON.stringify({
+            crop_cycle_id: Number(cropId),
+            question,
+            direct_sown: booleanChoice(direct),
+            used_pre_emergence_herbicide:
+              direct === "yes"
+                ? booleanChoice(form.get("herbicide"))
+                : null,
+          }),
+        },
+      );
 
       if (controller.signal.aborted) return;
 
       setResult(response);
 
-      // Refresh the history after a saved answer.
       if (!response.is_demo) {
         setOffset(0);
         setRevision((value) => value + 1);
@@ -167,9 +198,17 @@ export function AdviceForCrop({
 
   const choices = (
     <>
-      <option value="">{t("Not sure")}</option>
-      <option value="yes">{t("Yes")}</option>
-      <option value="no">{t("No")}</option>
+      <option value="">
+        {t("Not sure")}
+      </option>
+
+      <option value="yes">
+        {t("Yes")}
+      </option>
+
+      <option value="no">
+        {t("No")}
+      </option>
     </>
   );
 
@@ -188,7 +227,8 @@ export function AdviceForCrop({
 
         {row.planting_date && (
           <p>
-            {t("Planting date")} · {row.planting_date}
+            {t("Planting date")} ·{" "}
+            {row.planting_date}
           </p>
         )}
 
@@ -200,7 +240,8 @@ export function AdviceForCrop({
 
         {row.suggested_date && (
           <p>
-            {t("Suggested date")} · {row.suggested_date}
+            {t("Suggested date")} ·{" "}
+            {row.suggested_date}
           </p>
         )}
       </>
@@ -233,7 +274,9 @@ export function AdviceForCrop({
 
             <select
               value={direct}
-              onChange={(event) => setDirect(event.target.value)}
+              onChange={(event) =>
+                setDirect(event.target.value)
+              }
             >
               {choices}
             </select>
@@ -241,9 +284,14 @@ export function AdviceForCrop({
 
           {direct === "yes" && (
             <label>
-              {t("Did you use a weedkiller before the seeds sprouted?")}
+              {t(
+                "Did you use a weedkiller before the seeds sprouted?",
+              )}
 
-              <select name="herbicide" defaultValue="">
+              <select
+                name="herbicide"
+                defaultValue=""
+              >
                 {choices}
               </select>
             </label>
@@ -254,7 +302,11 @@ export function AdviceForCrop({
             className="btn red space-top"
             disabled={busy}
           >
-            {t(busy ? "Getting advice…" : "Get Guidance")}
+            {t(
+              busy
+                ? "Getting advice…"
+                : "Get Guidance",
+            )}
           </button>
         </fieldset>
       </form>
@@ -266,7 +318,10 @@ export function AdviceForCrop({
       )}
 
       {result && (
-        <section className="panel space-top" aria-live="polite">
+        <section
+          className="panel space-top"
+          aria-live="polite"
+        >
           <h3>{t("Latest advice")}</h3>
 
           {result.is_demo && (
@@ -276,6 +331,15 @@ export function AdviceForCrop({
           )}
 
           {details(result)}
+
+          {canAddReminder(result) && (
+            <AdviceReminder
+              key={`latest-${cropId}-${result.id}`}
+              advice={result}
+              lang={lang}
+              onChanged={onChanged}
+            />
+          )}
         </section>
       )}
 
@@ -287,7 +351,9 @@ export function AdviceForCrop({
             type="button"
             className="btn outline"
             disabled={history.loading}
-            onClick={() => setRevision((value) => value + 1)}
+            onClick={() =>
+              setRevision((value) => value + 1)
+            }
           >
             {t("Refresh")}
           </button>
@@ -308,31 +374,41 @@ export function AdviceForCrop({
         {!history.loading &&
           !history.failed &&
           history.rows.length === 0 && (
-            <p>{t("No saved advice on this page.")}</p>
+            <p>
+              {t("No saved advice on this page.")}
+            </p>
           )}
 
-        {history.rows.slice(0, PAGE_SIZE).map((row) => (
-          <article className="panel space-top" key={row.id}>
-            <h4>{row.question}</h4>
+        {history.rows
+          .slice(0, PAGE_SIZE)
+          .map((row) => (
+            <article
+              className="panel space-top"
+              key={row.id}
+            >
+              <h4>{row.question}</h4>
 
-            {details(row)}
+              {details(row)}
 
-            {row.task && row.suggested_date && (
-              <AdviceReminder
-                advice={row}
-                lang={lang}
-                onChanged={onChanged}
-              />
-            )}
-          </article>
-        ))}
+              {canAddReminder(row) && (
+                <AdviceReminder
+                  advice={row}
+                  lang={lang}
+                  onChanged={onChanged}
+                />
+              )}
+            </article>
+          ))}
 
-        {(offset > 0 || history.rows.length > PAGE_SIZE) && (
+        {(offset > 0 ||
+          history.rows.length > PAGE_SIZE) && (
           <div className="page-actions space-top">
             <button
               type="button"
               className="btn outline"
-              disabled={offset === 0 || history.loading}
+              disabled={
+                offset === 0 || history.loading
+              }
               onClick={() =>
                 setOffset((value) =>
                   Math.max(0, value - PAGE_SIZE),
@@ -350,7 +426,9 @@ export function AdviceForCrop({
                 history.loading
               }
               onClick={() =>
-                setOffset((value) => value + PAGE_SIZE)
+                setOffset(
+                  (value) => value + PAGE_SIZE,
+                )
               }
             >
               {t("Next")}
@@ -368,7 +446,8 @@ export default function CropCareAdvice({
   lang = "en",
   onChanged,
 }) {
-  const t = (key) => (lang === "ta" ? tamilText(key) : key);
+  const t = (key) =>
+    lang === "ta" ? tamilText(key) : key;
 
   const [selected, setSelected] = useState("");
 
@@ -387,14 +466,19 @@ export default function CropCareAdvice({
 
         <select
           value={crop ? selected : ""}
-          onChange={(event) => setSelected(event.target.value)}
+          onChange={(event) =>
+            setSelected(event.target.value)
+          }
         >
           <option value="">
             {t("Select crop")}
           </option>
 
           {crops.map((item) => (
-            <option key={item.id} value={String(item.id)}>
+            <option
+              key={item.id}
+              value={String(item.id)}
+            >
               {typeof varietyName === "function"
                 ? varietyName(item.variety_id)
                 : `#${item.variety_id}`}

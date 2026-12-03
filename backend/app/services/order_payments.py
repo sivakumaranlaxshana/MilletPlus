@@ -54,34 +54,44 @@ def require_paid_payment(
             "Reconcile it before completing this order.",
         )
 
-    paid = [
-        row
-        for row in rows
-        if row.status == "paid"
-    ]
+    required = ["full_price"]
+    if order.payment_plan == "booking_plus_full":
+        required.insert(0, "booking_fee")
+    paid = [row for row in rows if row.status == "paid"]
+    if len(paid) != len(required):
+        raise HTTPException(409, "Verified booking fee and full grain payment are required before completion.")
+    for purpose in required:
+        matching = [row for row in paid if row.purpose == purpose]
+        if len(matching) != 1 or not verified_payment(order, matching[0]):
+            raise HTTPException(409, "Each required payment must be verified and match the saved order amount.")
 
-    if len(paid) != 1:
-        raise HTTPException(
-            409,
-            "Exactly one verified full payment is required "
-            "before completing this order.",
-        )
 
-    payment = paid[0]
+def expected_payment_amount(order, purpose):
+    if purpose == "booking_fee" and order.payment_plan == "booking_plus_full":
+        return order.booking_fee_amount
+    if purpose == "full_price":
+        return order.total_amount
+    raise HTTPException(409, "Invalid payment purpose for this order.")
 
-    if (
-        payment.provider != "payhere"
-        or payment.currency != "LKR"
-        or payment.amount != order.total_amount
-        or not payment.provider_payment_id
-        or payment.paid_at is None
-        or payment.gateway_status_code != "2"
-    ):
-        raise HTTPException(
-            409,
-            "A verified full PayHere payment matching "
-            "the order amount is required before completion.",
-        )
+
+def verified_payment(order, payment):
+    return (payment.status == "paid" and payment.provider == "payhere"
+        and payment.currency == "LKR" and payment.amount == expected_payment_amount(order, payment.purpose)
+        and bool(payment.provider_payment_id) and payment.paid_at is not None
+        and payment.gateway_status_code == "2" and not payment.requires_review)
+
+
+def next_payment_purpose(order, rows):
+    if any(row.requires_review or row.status == "refunded" for row in rows):
+        raise HTTPException(409, "A payment requires administrator review.")
+    required = ["booking_fee", "full_price"] if order.payment_plan == "booking_plus_full" else ["full_price"]
+    for purpose in required:
+        paid = [row for row in rows if row.purpose == purpose and row.status == "paid"]
+        if len(paid) > 1 or (paid and not verified_payment(order, paid[0])):
+            raise HTTPException(409, "Payment verification requires administrator review.")
+        if not paid:
+            return purpose
+    raise HTTPException(409, "This order is fully paid.")
 
 
 def prepare_order_cancellation(

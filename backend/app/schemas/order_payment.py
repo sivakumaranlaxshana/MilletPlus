@@ -23,6 +23,8 @@ class OrderPaymentResponse(BaseModel):
     order_id: int
     request_key: str
 
+    purpose: Literal["booking_fee", "full_price"]
+    requires_review: bool = False
     provider: str
     currency: str
     amount: Decimal

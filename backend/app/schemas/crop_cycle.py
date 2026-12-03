@@ -1,4 +1,5 @@
 from datetime import date, datetime
+from decimal import Decimal
 from typing import Annotated
 
 from pydantic import (
@@ -8,6 +9,8 @@ from pydantic import (
     field_validator,
     model_validator,
 )
+
+from app.schemas.land_area import AreaAmount, AreaUnit, normalize_area_input
 
 
 PositiveId = Annotated[
@@ -28,9 +31,20 @@ class CropCycleCreate(BaseModel):
     variety_id: PositiveId
 
     planting_date: date
-    growth_stage: CropText
+    growth_stage: CropText | None = None # Legacy clients only; ignored by the server.
     soil_type: CropText
     irrigation_method: CropText
+
+    planted_area_acres: AreaAmount | None = None
+    planted_area_value: AreaAmount | None = None
+    planted_area_unit: AreaUnit | None = None
+    expected_harvest_date: date | None = None
+    expected_quantity_kg: Annotated[Decimal, Field(gt=0, max_digits=12, decimal_places=2, allow_inf_nan=False)] | None = None
+    is_closed: bool = Field(default=False, strict=True)
+
+    @model_validator(mode="after")
+    def normalize_area(self):
+        return normalize_area_input(self, "planted_area")
 
     @field_validator(
         "growth_stage",
@@ -51,9 +65,16 @@ class CropCycleUpdate(BaseModel):
 
     variety_id: PositiveId | None = None
     planting_date: date | None = None
-    growth_stage: CropText | None = None
+    growth_stage: CropText | None = None # Legacy clients only; ignored by the server.
     soil_type: CropText | None = None
     irrigation_method: CropText | None = None
+
+    planted_area_acres: AreaAmount | None = None
+    planted_area_value: AreaAmount | None = None
+    planted_area_unit: AreaUnit | None = None
+    expected_harvest_date: date | None = None
+    expected_quantity_kg: Annotated[Decimal, Field(gt=0, max_digits=12, decimal_places=2, allow_inf_nan=False)] | None = None
+    is_closed: bool = Field(default=False, strict=True)
 
     @field_validator(
         "variety_id",
@@ -82,7 +103,7 @@ class CropCycleUpdate(BaseModel):
                 "Provide at least one field to update."
             )
 
-        return self
+        return normalize_area_input(self, "planted_area", update=True)
 
 
 class CropCycleResponse(BaseModel):
@@ -98,6 +119,15 @@ class CropCycleResponse(BaseModel):
     growth_stage: str
     soil_type: str
     irrigation_method: str
+
+    planted_area_acres: Decimal | None = None
+    planted_area_value: Decimal | None = None
+    planted_area_unit: AreaUnit | None = None
+    expected_harvest_date: date | None = None
+    expected_quantity_kg: Decimal | None = None
+    is_closed: bool = False
+    age_days: int
+    stage_is_estimated: bool = True
 
     image_url: str | None = None
 

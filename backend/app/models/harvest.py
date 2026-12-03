@@ -70,6 +70,18 @@ class Harvest(Base):
         nullable=False,
     )
 
+    product_form: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    quality_notes: Mapped[str | None] = mapped_column(String(1000), nullable=True)
+    moisture_percent: Mapped[Decimal | None] = mapped_column(Numeric(5, 2), nullable=True)
+    moisture_tested_on: Mapped[date | None] = mapped_column(Date, nullable=True)
+    packing_details: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    pack_size_kg: Mapped[Decimal | None] = mapped_column(Numeric(12, 2), nullable=True)
+    product_image_public_id: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    packing_image_public_id: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    product_image_url: Mapped[str | None] = mapped_column(String(2048), nullable=True)
+    packing_image_url: Mapped[str | None] = mapped_column(String(2048), nullable=True)
+    asking_price_per_kg: Mapped[Decimal | None] = mapped_column(Numeric(12, 2), nullable=True)
+
     notes: Mapped[str | None] = mapped_column(
         Text,
         nullable=True,

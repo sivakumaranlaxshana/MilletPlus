@@ -24,6 +24,9 @@ from app.schemas.crop_cycle import (
     CropCycleUpdate,
 )
 
+from app.services.farm_operations import validate_capacity, validate_crop_dates
+from app.models.harvest import Harvest
+
 from app.services.crop_feature_access import (
     check_crop_access,
     ensure_free_cycle_record,
@@ -124,7 +127,7 @@ def create_crop(
         # owned by this farmer.
         lock_crop_owner(db, farmer_id)
 
-        get_owned_farm(
+        farm = get_owned_farm(
             db=db,
             farm_id=data.farm_id,
             farmer_id=farmer_id,
@@ -142,7 +145,12 @@ def create_crop(
             farmer_id,
         )
 
-        crop = CropCycle(**data.model_dump())
+        values = data.model_dump(exclude={"growth_stage"})
+        if values["planted_area_acres"] is None:
+            raise HTTPException(422, "Planted area is required for a new crop.")
+        validate_capacity(db, farm, changes=values)
+        validate_crop_dates(None, values)
+        crop = CropCycle(**values)
 
         db.add(crop)
         db.flush()
@@ -185,7 +193,7 @@ def list_my_crops(
     ] = 50,
 ):
     if farm_id is not None:
-        get_owned_farm(
+        farm = get_owned_farm(
             db=db,
             farm_id=farm_id,
             farmer_id=current_user.id,
@@ -267,9 +275,15 @@ def update_my_crop(
             farmer_id,
         )
 
-        changes = data.model_dump(
-            exclude_unset=True,
-        )
+        changes = data.model_dump(exclude_unset=True, exclude={"growth_stage"})
+        for field in ("planted_area_acres", "is_closed"):
+            if field in changes and changes[field] is None:
+                raise HTTPException(422, f"{field} cannot be null.")
+        validate_crop_dates(crop, changes)
+        validate_capacity(db, crop.farm, candidate=crop, changes=changes)
+        if any(k in changes and changes[k] != getattr(crop, k) for k in ("planting_date", "variety_id")):
+            if db.scalar(select(Harvest.id).where(Harvest.crop_cycle_id == crop.id).limit(1)):
+                raise HTTPException(409, "A crop with harvest records cannot be repurposed.")
 
         free_cycle_already_used = bool(
             record is not None

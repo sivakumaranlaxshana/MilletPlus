@@ -48,6 +48,7 @@ export default function BuyerOrderPayment({
   const orderId = String(order?.id ?? "");
   const validId = /^[1-9]\d*$/.test(orderId);
 
+  const [savedOrder, setSavedOrder] = useState(null);
   const [revision, setRevision] = useState(0);
 
   const [state, setState] = useState({
@@ -86,10 +87,13 @@ export default function BuyerOrderPayment({
       error: "",
     });
 
-    paymentHistory(orderId, controller.signal)
-      .then((records) => {
+    Promise.all([
+      paymentHistory(orderId, controller.signal),
+      apiRequest(`/orders/${orderId}`, { signal: controller.signal }),
+    ]).then(([records, details]) => {
         if (controller.signal.aborted) return;
 
+        setSavedOrder(details);
         setState({
           orderId,
           records,
@@ -119,10 +123,12 @@ export default function BuyerOrderPayment({
   const records =
     state.orderId === orderId ? state.records : [];
 
-  const paid = records.find(
-    (payment) => payment.status === "paid",
-  );
-
+  const details = String(savedOrder?.id) === orderId ? savedOrder : order;
+  const booking = details.payment_plan === "booking_plus_full";
+  const feePaid = records.some(p => p.purpose === "booking_fee" && p.status === "paid" && !p.requires_review);
+  const fullPaid = records.some(p => (p.purpose || "full_price") === "full_price" && p.status === "paid" && !p.requires_review);
+  const paid = fullPaid && (!booking || feePaid);
+  const nextPurpose = booking && !feePaid ? "booking_fee" : "full_price";
   const blocked = records.some(
     (payment) =>
       payment.requires_review ||
@@ -131,14 +137,14 @@ export default function BuyerOrderPayment({
 
   const canPay =
     !readOnly &&
-    order.status === "pending" &&
+    details.status === "pending" &&
     !loading &&
     !state.error &&
     !paid &&
     !blocked;
 
   const names = String(
-    order.recipient_name || user?.name || "",
+    details.recipient_name || user?.name || "",
   )
     .trim()
     .split(/\s+/);
@@ -147,10 +153,11 @@ export default function BuyerOrderPayment({
 
   const status = paid
     ? "paid"
-    : latest?.status || "unpaid";
+    : booking && feePaid ? "booking_confirmed" : latest?.status || "unpaid";
 
   const labels = {
-    paid: "Paid",
+    paid: "Fully paid",
+    booking_confirmed: "Booking confirmed — grain payment due",
     pending: "Pending confirmation",
     unpaid: "Unpaid",
     failed: "Failed",
@@ -206,12 +213,10 @@ export default function BuyerOrderPayment({
         error: "",
       });
 
-      if (
-        fresh.some(
-          (payment) => payment.status === "paid",
-        )
-      ) {
-        return;
+      const freshFeePaid = fresh.some(p => p.purpose === "booking_fee" && p.status === "paid" && !p.requires_review);
+      const purpose = booking && !freshFeePaid ? "booking_fee" : "full_price";
+      if (fresh.some(p => (p.purpose || "full_price") === purpose && p.status === "paid")) {
+        refresh(); return;
       }
 
       if (
@@ -227,13 +232,13 @@ export default function BuyerOrderPayment({
       }
 
       let payment = fresh.find(
-        (record) => record.status === "pending",
+        (record) => record.status === "pending" && (record.purpose || "full_price") === purpose,
       );
 
       if (!payment) {
         const storageKey =
           `millet_order_payment_` +
-          `${user?.id || "buyer"}_${orderId}`;
+          `${user?.id || "buyer"}_${orderId}_${purpose}`;
 
         let requestKey =
           localStorage.getItem(storageKey);
@@ -421,6 +426,13 @@ export default function BuyerOrderPayment({
         {t("Test checkout only. No live payment.")}
       </p>
 
+      {booking && <div className="bop-note">
+        <p>{t("Separate booking fee (30%)")}: LKR {details.booking_fee_amount}</p>
+        <p>{t("Full grain price payable later")}: LKR {details.total_amount}</p>
+        <p><strong>{t("Total including booking fee")}: LKR {details.total_payable}</strong></p>
+        <p>{t("The booking fee is additional; it is not deducted from the grain price. Your grain price is fixed when the order is saved.")}</p>
+        {feePaid && <p className="bop-success">{t("Booking confirmed — grain payment due")}</p>}
+      </div>}
       {loading ? (
         <p role="status">
           {t("Checking payment…")}
@@ -533,7 +545,7 @@ export default function BuyerOrderPayment({
             {t(
               busy
                 ? "Opening checkout…"
-                : "Pay with PayHere →",
+                : booking ? (nextPurpose === "booking_fee" ? "Pay booking fee (30%)" : "Pay full grain price") : "Pay with PayHere →",
             )}
           </button>
         </form>

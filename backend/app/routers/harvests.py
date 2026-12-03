@@ -1,8 +1,10 @@
 from datetime import date
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import (
     APIRouter,
+    File,
+    UploadFile,
     Depends,
     HTTPException,
     Query,
@@ -17,6 +19,9 @@ from app.models.crop_cycle import CropCycle
 from app.models.farm import Farm
 from app.models.harvest import Harvest
 from app.models.user import User
+from app.image_service import upload_crop_image, delete_crop_image, MAX_IMAGE_BYTES, InvalidImageError, ImageServiceError
+from app.services.notifications import notify_admins
+from app.services.harvest_details import validate_details
 from app.schemas.harvest import (
     HarvestCreate,
     HarvestResponse,
@@ -146,6 +151,7 @@ def create_harvest(
         planting_date=crop.planting_date,
     )
 
+    validate_details(data.model_dump())
     harvest = Harvest(
         **data.model_dump(),
         status="pending",
@@ -153,6 +159,8 @@ def create_harvest(
     )
 
     db.add(harvest)
+    db.flush()
+    notify_admins(db, harvest, current_user, "harvest_submitted")
     db.commit()
     db.refresh(harvest)
 
@@ -280,6 +288,8 @@ def update_my_harvest(
         planting_date=crop.planting_date,
     )
 
+    validate_details({**HarvestResponse.model_validate(harvest).model_dump(), **changes})
+
     for field_name, value in changes.items():
         setattr(harvest, field_name, value)
 
@@ -287,3 +297,33 @@ def update_my_harvest(
     db.refresh(harvest)
 
     return harvest
+
+@router.put("/{harvest_id}/images/{kind}", response_model=HarvestResponse)
+def upload_harvest_photo(harvest_id: int, kind: Literal["product", "packing"], db: DatabaseSession,
+    current_user: FarmerUser, file: Annotated[UploadFile, File()]):
+    try:
+        harvest = get_owned_harvest(db, harvest_id, current_user.id, lock=True)
+        if harvest.status != "pending":
+            raise HTTPException(409, "Only pending harvest submissions can be updated.")
+        content = file.file.read(MAX_IMAGE_BYTES + 1)
+        if len(content) > MAX_IMAGE_BYTES:
+            raise HTTPException(413, "Image size must not exceed 5 MB.")
+        try:
+            uploaded = upload_crop_image(content, harvest.id, folder=f"harvests/{kind}")
+        except InvalidImageError as exc:
+            raise HTTPException(422, str(exc)) from None
+        except ImageServiceError:
+            raise HTTPException(503, "Image service is unavailable.") from None
+        old_id = getattr(harvest, f"{kind}_image_public_id")
+        setattr(harvest, f"{kind}_image_url", uploaded.url)
+        setattr(harvest, f"{kind}_image_public_id", uploaded.public_id)
+        # Do not remove the new asset on an uncertain commit result.
+        db.commit()
+        if old_id:
+            delete_crop_image(old_id)
+        return harvest
+    except Exception:
+        db.rollback()
+        raise
+    finally:
+        file.file.close()

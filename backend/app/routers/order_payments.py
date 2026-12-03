@@ -22,7 +22,7 @@ from app.schemas.order_payment import (
     OrderPaymentCreate,
     OrderPaymentResponse,
 )
-from app.services.order_payments import payment_rows
+from app.services.order_payments import payment_rows, next_payment_purpose, expected_payment_amount
 
 
 router = APIRouter(
@@ -141,14 +141,7 @@ def create_payment_record(
                 ),
             )
 
-        if any(
-            row.status == "paid"
-            for row in rows
-        ):
-            raise HTTPException(
-                status_code=409,
-                detail="This order is already paid.",
-            )
+        purpose = next_payment_purpose(order, rows)
 
         if any(
             row.status == "pending"
@@ -168,7 +161,8 @@ def create_payment_record(
             request_key=key,
             provider="payhere",
             currency="LKR",
-            amount=order.total_amount,
+            purpose=purpose,
+            amount=expected_payment_amount(order, purpose),
             status="pending",
         )
 

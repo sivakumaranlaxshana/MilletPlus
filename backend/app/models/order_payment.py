@@ -26,6 +26,7 @@ class OrderPayment(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     order_id: Mapped[int] = mapped_column(ForeignKey("orders.id", ondelete="RESTRICT"), index=True)
+    purpose: Mapped[str] = mapped_column(String(20), default="full_price", server_default="full_price")
     request_key: Mapped[str] = mapped_column(String(36))
     provider: Mapped[str] = mapped_column(String(20), default="payhere", server_default="payhere")
     currency: Mapped[str] = mapped_column(String(3), default="LKR", server_default="LKR")

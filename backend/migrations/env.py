@@ -4,6 +4,7 @@ from alembic import context
 
 from app.database import Base, engine
 from app.models.user import User
+from app.models.notification import Notification
 from app.models.password_reset_token import PasswordResetToken
 from app.models.crop_variety import CropVariety
 from app.models.farm import Farm

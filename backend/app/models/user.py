@@ -88,6 +88,9 @@ class User(Base):
         nullable=False,
     )
 
+    farmer_area_stars: Mapped[int] = mapped_column(Integer, default=0, server_default="0", nullable=False)
+    farmer_area_stars_updated_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
     created_at: Mapped[datetime] = mapped_column(
         DateTime,
         server_default=func.now(),

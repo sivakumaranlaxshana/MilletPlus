@@ -78,9 +78,18 @@ class Farm(Base):
     )
 
     area_acres: Mapped[Decimal] = mapped_column(
-        Numeric(10, 2),
+        Numeric(16, 8),
         nullable=False,
     )
+
+    area_value: Mapped[Decimal | None] = mapped_column(Numeric(16, 8), nullable=True)
+    area_unit: Mapped[str | None] = mapped_column(String(20), nullable=True)
+
+    land_type: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    soil_type: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    water_source: Mapped[str | None] = mapped_column(String(150), nullable=True)
+    irrigation_method: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    equipment: Mapped[str | None] = mapped_column(String(500), nullable=True)
 
     latitude: Mapped[Decimal | None] = mapped_column(
         Numeric(9, 6),

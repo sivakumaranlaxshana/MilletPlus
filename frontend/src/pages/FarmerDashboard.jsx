@@ -1,4 +1,4 @@
-import React, {
+import {
   useCallback,
   useEffect,
   useRef,
@@ -12,6 +12,10 @@ import { useSharedLanguage } from "../translations/language";
 
 import { Icon } from "./LandingPage";
 
+import { NotificationInbox, FarmerMetrics, HarvestPhotos } from "../components/FarmOperations";
+import FarmEquipment from "../components/FarmEquipment.jsx";
+import LandArea from "../components/LandArea.jsx";
+import { areaText } from "../components/landArea.js";
 import FarmWeather from "../components/FarmWeather";
 import FarmerSubscription from "../components/FarmerSubscription";
 import FarmerPayments from "../components/FarmerPayments";
@@ -21,7 +25,6 @@ import { AdviceForCrop } from "../components/CropCareAdvice";
 import { HealthCheckForCrop } from "../components/CropHealthCheck";
 
 import FARMER_TEXT from "../translations/tamil";
-import "./FarmerDashboard.css";
 import "./FarmerDashboard.css";
 
 /* -------------------- Additional Tamil labels -------------------- */
@@ -211,6 +214,7 @@ function SetupProgress({ step, t }) {
 /* -------------------- Farm / Crop / Harvest editor -------------------- */
 
 function RecordEditor({
+  lang = "en",
   editor,
   farms,
   varieties,
@@ -263,7 +267,13 @@ function RecordEditor({
         name: text("name"),
         district: text("district"),
         location: text("location"),
-        area_acres: Number(text("area_acres")),
+        area_value: text("area_value"),
+        area_unit: text("area_unit"),
+        land_type: text("land_type") || null,
+        soil_type: text("farm_soil_type") || null,
+        water_source: text("water_source") || null,
+        irrigation_method: text("farm_irrigation_method") || null,
+        equipment: text("equipment") || null,
         latitude: optionalNumber("latitude"),
         longitude: optionalNumber("longitude"),
       };
@@ -284,7 +294,11 @@ function RecordEditor({
       values = {
         variety_id: Number(text("variety_id")),
         planting_date: text("planting_date"),
-        growth_stage: text("growth_stage"),
+        planted_area_value: text("planted_area_value"),
+        planted_area_unit: text("planted_area_unit"),
+        expected_harvest_date: text("expected_harvest_date") || null,
+        expected_quantity_kg: text("expected_quantity_kg") || null,
+        is_closed: form.has("is_closed"),
         soil_type: text("soil_type"),
         irrigation_method: text("irrigation_method"),
       };
@@ -297,6 +311,15 @@ function RecordEditor({
         harvest_date: text("harvest_date"),
         total_quantity_kg: Number(text("total_quantity_kg")),
         notes: text("notes") || null,
+        product_form: text("product_form") || null,
+        quality_notes: text("quality_notes") || null,
+        moisture_percent: text("moisture_percent") || null,
+        moisture_tested_on: text("moisture_tested_on") || null,
+        packing_details: text("packing_details") || null,
+        pack_size_kg: text("pack_size_kg") || null,
+        asking_price_per_kg: text("asking_price_per_kg") || null,
+        product_image_url: text("product_image_url") || null,
+        packing_image_url: text("packing_image_url") || null,
       };
 
       if (!editing) {
@@ -437,10 +460,20 @@ function RecordEditor({
                   maxLength: 255,
                 })}
 
-                {field("area_acres", "Area (acres)", "number", {
-                  min: 0.01,
-                  step: "any",
-                })}
+                <LandArea record={record} lang={lang} />
+
+                <label>{t("Land type")}
+                  <select name="land_type" defaultValue={record.land_type || ""} required>
+                    <option value="">{t("Choose")}</option>
+                    <option value="upland">{t("Upland")}</option>
+                    <option value="paddy">{t("Paddy land")}</option>
+                    <option value="other">{t("Other")}</option>
+                  </select>
+                </label>
+                {field("farm_soil_type", "Soil type", "text", { required: false, defaultValue: record.soil_type || "", maxLength: 50 })}
+                {field("water_source", "Water source", "text", { required: false, maxLength: 150 })}
+                {field("farm_irrigation_method", "Irrigation method", "text", { required: false, defaultValue: record.irrigation_method || "", maxLength: 50 })}
+                <FarmEquipment value={record.equipment || ""} lang={lang} />
 
                 {field("latitude", "Latitude", "number", {
                   required: false,
@@ -489,9 +522,11 @@ function RecordEditor({
                   "date",
                 )}
 
-                {field("growth_stage", "Growth stage", "text", {
-                  maxLength: 50,
-                })}
+                <LandArea record={record} prefix="planted_area" lang={lang} />
+                {field("expected_harvest_date", "Expected harvest date", "date", { required: false })}
+                {field("expected_quantity_kg", "Expected harvest (kg)", "number", { required: false, min: "0.01", step: "0.01" })}
+                <p className="fd-context">{t("Age and estimated stage are calculated from the planting date.")}</p>
+                {editing && <label className="fd-check"><input type="checkbox" name="is_closed" defaultChecked={Boolean(record.is_closed)} />{t("Harvest completed")}</label>}
 
                 {field("soil_type", "Soil type", "text", {
                   maxLength: 50,
@@ -521,6 +556,16 @@ function RecordEditor({
                   { min: 0.01, step: "any" },
                 )}
 
+                <label>{t("Product form")}<select name="product_form" defaultValue={record.product_form || "grain"}><option value="grain">{t("Grain")}</option><option value="flour">{t("Flour")}</option></select></label>
+                {field("asking_price_per_kg", "Farmer asking price / kg", "number", { required: false, min: "0.01", step: "0.01" })}
+                {field("quality_notes", "Quality notes", "text", { required: false, maxLength: 1000 })}
+                {field("moisture_percent", "Moisture (%)", "number", { required: false, min: 0, max: 100, step: "0.01" })}
+                {field("moisture_tested_on", "Moisture test date", "date", { required: false })}
+                <p className="fd-context">{t("Leave moisture and test date empty if not measured.")}</p>
+                {field("packing_details", "Packing details", "text", { required: false, maxLength: 500 })}
+                {field("pack_size_kg", "Pack size (kg)", "number", { required: false, min: "0.01", step: "0.01" })}
+                {field("product_image_url", "Millet photo HTTPS URL", "url", { required: false, maxLength: 2048 })}
+                {field("packing_image_url", "Packing photo HTTPS URL", "url", { required: false, maxLength: 2048 })}
                 <label className="fd-span-all">
                   {t("Notes")}
 
@@ -1293,7 +1338,7 @@ export default function FarmerDashboard() {
   }
 
   return (
-    <div className="fd-dashboard" lang={lang}>
+    <div className={`fd-dashboard${page === "overview" && !editor ? " fd-dashboard-overview" : ""}`} lang={lang}>
       <header className="fd-header">
         <div className="fd-wrap fd-header-inner">
           <Link to="/" aria-label="Millet Plus">
@@ -1417,7 +1462,8 @@ export default function FarmerDashboard() {
         </div>
       </section>
 
-      <main className="fd-wrap fd-main">
+      <main className={`fd-wrap fd-main${page === "overview" && !editor ? " fd-main-overview" : ""}`}>
+        {(page !== "overview" || editor) && <NotificationInbox lang={lang} />}
         {error && (
           <p className="fd-alert fd-error" role="alert">
             {error}
@@ -1465,6 +1511,7 @@ export default function FarmerDashboard() {
               <RecordEditor
                 key={`${editor.kind}-${editor.record?.id || "new"}`}
                 editor={editor}
+                lang={lang}
                 farms={farms}
                 varieties={varieties}
                 busy={busy}
@@ -1510,7 +1557,7 @@ export default function FarmerDashboard() {
                       </p>
 
                       <p>
-                        {item.area_acres} {t("acres")}
+                        {areaText(item, "area", lang)}
                       </p>
 
                       <div className="fd-actions">
@@ -1599,7 +1646,7 @@ export default function FarmerDashboard() {
                     </p>
 
                     <span className="fd-stage">
-                      {crop.growth_stage}
+                      {t("Estimated stage")}: {t(crop.growth_stage)} · {crop.age_days} {t("days")}
                     </span>
 
                     <p>
@@ -1807,6 +1854,7 @@ export default function FarmerDashboard() {
                                   </td>
 
                                   <td>
+                                    {harvest.status === "pending" && <HarvestPhotos harvest={harvest} lang={lang} onChanged={load} />}
                                     {harvest.status ===
                                       "pending" && (
                                       <button
@@ -1944,6 +1992,12 @@ export default function FarmerDashboard() {
               </>
             ) : (
               <>
+                {farms.length > 0 && <FarmerMetrics lang={lang} revision={data}
+                  taskCount={reminders.loading || reminders.error ? null : pending.length}
+                  busy={busy} onManageFarms={() => go("farms")}
+                  onAddCrop={() => openEditor("crop")}
+                  onOpenCrops={() => document.getElementById("fd-my-crops")?.scrollIntoView({ behavior: "smooth", block: "start" })}
+                  onOpenReminders={() => go("reminders")} />}
                 {farm ? (
                   <div className="fd-weather">
                     <FarmWeather
@@ -1972,33 +2026,7 @@ export default function FarmerDashboard() {
                   </section>
                 )}
 
-                <div className="fd-stats">
-                  {[
-                    ["home", "My Farms", farms.length],
-                    ["leaf", "My Crops", crops.length],
-                    [
-                      "calendar",
-                      "Upcoming Tasks",
-                      reminders.loading || reminders.error
-                        ? "—"
-                        : pending.length,
-                    ],
-                  ].map(([icon, label, value]) => (
-                    <article
-                      className="fd-stat"
-                      key={label}
-                    >
-                      <span>
-                        <Icon name={icon} size={29} />
-                      </span>
-
-                      <div>
-                        <h2>{t(label)}</h2>
-                        <strong>{value}</strong>
-                      </div>
-                    </article>
-                  ))}
-                </div>
+                <NotificationInbox lang={lang} />
 
                 {!farms.length && (
                   <>
@@ -2078,7 +2106,7 @@ export default function FarmerDashboard() {
                 )}
 
                 {farm && !shownCrops.length && (
-                  <section className="fd-panel fd-onboarding">
+                  <section id="fd-my-crops" className="fd-panel fd-onboarding">
                     <h2>{t("Add your first crop")}</h2>
 
                     <p className="fd-context">
@@ -2120,7 +2148,7 @@ export default function FarmerDashboard() {
                 )}
 
                 {farm && shownCrops.length > 0 && (
-                  <section className="fd-panel">
+                  <section id="fd-my-crops" className="fd-panel fd-overview-crops">
                     <div className="fd-section-heading">
                       <div className="fd-heading-icon">
                         <Icon name="leaf" size={25} />
@@ -2195,7 +2223,7 @@ export default function FarmerDashboard() {
 
                           <span className="fd-stage">
                             <Icon name="leaf" size={16} />
-                            {item.growth_stage}
+                            {t("Estimated stage")}: {t(item.growth_stage)}
                           </span>
 
                           <button

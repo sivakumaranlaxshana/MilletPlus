@@ -44,6 +44,15 @@ def public_stock_statement():
     return (
         select(
             HarvestStock.id,
+            Harvest.harvest_date,
+            Harvest.product_form,
+            Harvest.quality_notes,
+            Harvest.moisture_percent,
+            Harvest.moisture_tested_on,
+            Harvest.packing_details,
+            Harvest.pack_size_kg,
+            Harvest.product_image_url,
+            Harvest.packing_image_url,
 
             CropVariety.id.label(
                 "variety_id"

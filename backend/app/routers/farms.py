@@ -14,6 +14,9 @@ from app.database import get_db
 from app.dependencies import require_roles
 from app.models.farm import Farm
 from app.models.user import User
+from app.services.crop_feature_access import lock_crop_owner
+from app.services.farm_operations import validate_capacity
+from app.services.farmer_area_rating import save_area_rating
 from app.schemas.farm import (
     FarmCreate,
     FarmResponse,
@@ -70,12 +73,14 @@ def create_farm(
     db: DatabaseSession,
     current_user: FarmerUser,
 ):
+    farmer = lock_crop_owner(db, current_user.id)
     farm = Farm(
         farmer_id=current_user.id,
         **data.model_dump(),
     )
 
     db.add(farm)
+    save_area_rating(db, farmer)
     db.commit()
     db.refresh(farm)
 
@@ -143,6 +148,7 @@ def update_my_farm(
     db: DatabaseSession,
     current_user: FarmerUser,
 ):
+    farmer = lock_crop_owner(db, current_user.id)
     farm = get_owned_farm(
         db=db,
         farm_id=farm_id,
@@ -153,9 +159,13 @@ def update_my_farm(
         exclude_unset=True,
     )
 
+    if "area_acres" in changes:
+        validate_capacity(db, farm, area_changes=changes)
+
     for field_name, value in changes.items():
         setattr(farm, field_name, value)
 
+    save_area_rating(db, farmer)
     db.commit()
     db.refresh(farm)
 

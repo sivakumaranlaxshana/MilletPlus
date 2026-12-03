@@ -154,6 +154,7 @@ def prepare_image(content: bytes) -> bytes:
 def upload_crop_image(
     content: bytes,
     crop_id: int,
+    folder: str = "crops",
 ) -> UploadedImage:
     options = cloudinary_options()
     prepared = prepare_image(content)
@@ -161,7 +162,7 @@ def upload_crop_image(
     # A new ID avoids overwriting the existing image
     # before the database update succeeds.
     public_id = (
-        f"millet_pulse/crops/{crop_id}/"
+        f"millet_pulse/{folder}/{crop_id}/"
         f"{uuid4().hex}"
     )
 

@@ -3,6 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { apiRequest, dashboardPath } from "../api";
 import { tamilText } from "../translations";
 import { useSharedLanguage } from "../translations/language";
+import AdminFarmOperations, { NotificationInbox } from "../components/FarmOperations";
 import AdminStock from "../components/AdminStock";
 import OrdersPanel from "../components/OrdersPanel";
 import {
@@ -15,6 +16,7 @@ const LIMIT = 20;
 
 const MENU = [
   ["overview", "Overview", "home"],
+  ["farm-operations", "Farmer operations", "leaf"],
   ["harvests", "Harvests", "leaf"],
   ["stock", "Stock", "stock"],
   ["orders", "Orders", "cart"],
@@ -26,6 +28,7 @@ const MENU = [
 
 const TITLES = {
   overview: "Overview",
+  "farm-operations": "Farmer operations",
   harvests: "Harvest verification",
   stock: "Stock management",
   orders: "Buyer orders",
@@ -1388,6 +1391,8 @@ export default function AdminDashboard() {
               )}
             </div>
 
+            <NotificationInbox lang={lang} />
+            {page === "farm-operations" && <AdminFarmOperations lang={lang} />}
             {notice && (
               <p
                 className="ad-alert ad-success"

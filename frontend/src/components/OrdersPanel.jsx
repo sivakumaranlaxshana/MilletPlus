@@ -265,7 +265,12 @@ export default function OrdersPanel({
                   </strong>
                 </p>
 
-                {order.status === "pending" && (
+                <p>{say("Payment")}: {say(order.payment_state)}</p>
+              {order.payment_plan === "booking_plus_full" && <>
+                <p>{say("Separate booking fee (30%)")}: LKR {order.booking_fee_amount}</p>
+                <p>{say("Total including booking fee")}: LKR {order.total_payable}</p>
+              </>}
+              {order.status === "pending" && (
                   <div className="page-actions">
                     {admin && (
                       <button

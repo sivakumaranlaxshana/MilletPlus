@@ -17,6 +17,7 @@ from app.models.crop_cycle import CropCycle
 from app.models.farm import Farm
 from app.models.harvest import Harvest
 from app.models.user import User
+from app.services.notifications import notify_farmer
 from app.schemas.harvest import (
     AdminHarvestResponse,
     HarvestPublishRequest,
@@ -204,6 +205,7 @@ def review_harvest(
     ).replace(tzinfo=None)
 
     harvest.is_public = False
+    notify_farmer(db, harvest)
 
     db.commit()
     db.refresh(harvest)

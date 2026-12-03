@@ -3,6 +3,7 @@ from decimal import Decimal
 
 from sqlalchemy import (
     CheckConstraint,
+    JSON,
     DateTime,
     Numeric,
     String,
@@ -37,6 +38,8 @@ class CropVariety(Base):
         Numeric(10, 2),
         nullable=True,
     )
+
+    growth_schedule: Mapped[list | None] = mapped_column(JSON, nullable=True)
 
     price_updated_at: Mapped[datetime | None] = mapped_column(
         DateTime,

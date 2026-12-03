@@ -173,6 +173,7 @@ def create_crop_variety(
 
     variety = CropVariety(
         name=data.name,
+        growth_schedule=[s.model_dump() for s in data.growth_schedule] if data.growth_schedule else None,
         market_price_per_kg=data.market_price_per_kg,
         price_updated_at=(
             utc_now()
@@ -225,6 +226,9 @@ def update_crop_variety(
             )
 
         variety.name = changes["name"]
+
+    if "growth_schedule" in changes:
+        variety.growth_schedule = changes["growth_schedule"]
 
     if "market_price_per_kg" in changes:
         new_price = changes["market_price_per_kg"]
