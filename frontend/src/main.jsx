@@ -6,25 +6,21 @@ import App from "./App";
 import "./index.css";
 import "./theme.css";
 
+const THEME_KEY = "millet-plus-theme-v2";
+
 function initializeTheme() {
   let savedTheme = null;
 
   try {
-    savedTheme = localStorage.getItem("millet-plus-theme");
+    savedTheme = localStorage.getItem(THEME_KEY);
   } catch {
-    // Use the device preference when storage is unavailable.
+    // Use light theme when storage is unavailable.
   }
-
-  const prefersDark =
-    typeof window.matchMedia === "function" &&
-    window.matchMedia("(prefers-color-scheme: dark)").matches;
 
   const theme =
     savedTheme === "light" || savedTheme === "dark"
       ? savedTheme
-      : prefersDark
-        ? "dark"
-        : "light";
+      : "light";
 
   document.documentElement.dataset.theme = theme;
   document.documentElement.style.colorScheme = theme;

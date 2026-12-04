@@ -14,7 +14,7 @@ import FarmerDashboard from "./pages/FarmerDashboard";
 import BuyerDashboard from "./pages/BuyerDashboard";
 import AdminDashboard from "./pages/AdminDashboard";
 
-const THEME_KEY = "millet-plus-theme";
+const THEME_KEY = "millet-plus-theme-v2";
 
 function ThemeToggle() {
   const [theme, setTheme] = useState(() =>
